@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS silver.vessels (
     arrival_date               TIMESTAMP,
 
     destination_port_country   STRING,
-    destination_port_name     STRING,
-    destination_port_lat      STRING,
-    destination_port_lon      STRING,
+    destination_port_name      STRING,
+    destination_port_lat       STRING,
+    destination_port_lon       STRING,
 
     reported_status            STRING,
     report_date                TIMESTAMP,
@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS silver.vessels (
     ingestion_date             DATE
 )
 PARTITIONED BY (
-    ingestion_year             INT,
-    ingestion_month            INT
+    ingestion_year INT,
+    ingestion_month INT
 )
+CLUSTERED BY (name)
+SORTED BY (name)
+INTO 8 BUCKETS
 STORED AS ORC;
