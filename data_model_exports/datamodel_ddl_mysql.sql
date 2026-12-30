@@ -113,8 +113,7 @@ CREATE TABLE IF NOT EXISTS `Bronze_Ports` (
 	PRIMARY KEY(`OID_`)
 );
 
-
-CREATE TABLE IF NOT EXISTS `Silver_Ports` (
+CREATE EXTERNAL TABLE IF NOT EXISTS `silver.ports`(
 	`OID_` INTEGER UNSIGNED NOT NULL AUTO_INCREMENT,
 	`World Port Index Number` INTEGER NOT NULL UNIQUE,
 	`Region Name` VARCHAR(255),
@@ -168,7 +167,10 @@ CREATE TABLE IF NOT EXISTS `Silver_Ports` (
 	`ingested at` TIMESTAMP,
 	`loaded_to_silver` TIMESTAMP,
 	PRIMARY KEY(`OID_`)
-);
+)
+PARTITIONED BY (year STRING, month STRING)
+STORED AS PARQUET
+LOCATION 'hdfs://bdss/lake/silver/ports_parquet'
 
 
 CREATE TABLE IF NOT EXISTS `Bronze_Seismic` (
@@ -201,7 +203,15 @@ CREATE TABLE IF NOT EXISTS `Silver_Seismic` (
 	`ingested_at` TIMESTAMP NOT NULL,
 	`loaded_to_silver` TIMESTAMP NOT NULL,
 	PRIMARY KEY(`unid`)
-);
+)
+	PARTITIONED BY (
+    ingestion_year INT,
+    ingestion_month INT
+)
+CLUSTERED BY (name)
+SORTED BY (name)
+INTO 8 BUCKETS
+STORED AS ORC;
 
 
 CREATE TABLE IF NOT EXISTS `Gold_Seismic` (
