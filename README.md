@@ -8,22 +8,7 @@ A batch + streaming data pipeline that ingests **World Port Index (WPI) ports da
 
 ## Architecture Overview
 
-```
-SFTP Server                  Kafka (CDC / Debezium)
-     │                                │
-     ▼                                ▼
-Bronze Layer (HDFS)          ODS — Snowflake
-     │                                │
-     ▼                                ▼
-Silver Layer (Hive ORC)      Silver Layer (Hive ORC)
-     │                                │
-     └──────────────┬─────────────────┘
-                    ▼
-             Gold Layer (Hive ORC)
-                    │
-                    ▼
-              Power BI Dashboard
-```
+<img width="910" height="377" alt="Screenshot 2026-12-30 165157" src="https://github.com/user-attachments/assets/06b96b9d-a34e-4d73-a6a2-26c0fc7715e0" />
 
 **Infrastructure clusters:**
 
