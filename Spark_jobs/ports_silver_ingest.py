@@ -158,7 +158,7 @@ df_final = df_deduped \
 spark.sql("CREATE DATABASE IF NOT EXISTS silver")
 
 spark.sql("""
-    CREATE TABLE IF NOT EXISTS silver.ports (
+    CREATE EXTERNAL TABLE IF NOT EXISTS silver.ports (
         `OID_` INT,
         `World Port Index Number` INT,
         `Region Name` STRING,
@@ -213,7 +213,8 @@ spark.sql("""
         `ingested_to_silver_at` TIMESTAMP
     )
     PARTITIONED BY (year STRING, month STRING)
-    STORED AS ORC
+    STORED AS PARQUET
+    LOCATION 'hdfs://bdss/lake/silver/ports'
 """)
 
 # ──────────────────────────────────────────────
