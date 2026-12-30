@@ -241,101 +241,76 @@ silver_df = (
 # 5. Upsert Logic & Hive Insertion
 # ============================================================
 
-existing_df = hive_df.join(
-    silver_df.select("name").distinct(), on="name", how="left_anti"
+from pyspark.sql.window import Window
+
+TABLE_NAME = "silver.vessels"
+NUM_BUCKETS = 8
+
+# 1. Normalize existing table schema
+# Existing table may have STRING coordinates from the old schema.
+hive_df = (
+    hive_df
+    .withColumn("destination_port_lat",
+                F.col("destination_port_lat").cast("double"))
+    .withColumn("destination_port_lon",
+                F.col("destination_port_lon").cast("double"))
 )
+
+# 2. Remove records without a matching key
+silver_df = silver_df.filter(
+    F.col("name").isNotNull()
+)
+
+# 3. Deduplicate incoming records
+# Keep the latest record for each vessel name.
+window_spec = Window.partitionBy("name").orderBy(
+    F.col("ingestion_timestamp").desc_nulls_last()
+)
+
+silver_df = (
+    silver_df
+    .withColumn("row_num", F.row_number().over(window_spec))
+    .filter(F.col("row_num") == 1)
+    .drop("row_num")
+)
+
+# 4. Keep existing records that are NOT present in incoming data
+existing_df = hive_df.join(
+    silver_df.select("name"),
+    on="name",
+    how="left_anti"
+)
+
+# 5. Combine old records + new/updated records
 upsert_df = existing_df.unionByName(silver_df)
-
-
-
 
 print("\nUpsert Metrics:")
 print("Existing rows:", hive_df.count())
-print("New rows:", silver_df.count())
-print("Upsert rows:", upsert_df.count())
+print("Incoming rows:", silver_df.count())
+print("Final rows:", upsert_df.count())
 
-upsert_df.show(20, truncate=False)
+# 6. Drop old table
+# Existing data is already loaded into upsert_df.
+spark.sql(f"DROP TABLE IF EXISTS {TABLE_NAME}")
 
-
-
-# i have to drop and create the table again because i can not upsert normally so this  a work around
-spark.sql("""
-DROP TABLE IF EXISTS silver.vessels
-""")
-
-spark.sql("""
-CREATE TABLE silver.vessels (
-    name                       STRING,
-    type                       STRING,
-    year_built                 INT,
-    gross_tonnage              BIGINT,
-    deadweight                 BIGINT,
-    length_m                   DOUBLE,
-    beam_m                     DOUBLE,
-    detail_link                STRING,
-
-    departure_date             TIMESTAMP,
-    last_port_country          STRING,
-    last_port_name             STRING,
-
-    arrival_date               TIMESTAMP,
-
-    destination_port_country   STRING,
-    destination_port_name      STRING,
-    destination_port_lat       STRING,
-    destination_port_lon       STRING,
-
-    reported_status            STRING,
-    report_date                TIMESTAMP,
-
-    data_source                STRING,
-    ingestion_timestamp        TIMESTAMP,
-    ingestion_date             DATE
+# 7. Recreate the table with ORC + Partitioning + Bucketing
+(
+    upsert_df.write
+    .format("orc")
+    .mode("overwrite")
+    .partitionBy("ingestion_year", "ingestion_month")
+    .bucketBy(NUM_BUCKETS, "name")
+    .sortBy("name")
+    .saveAsTable(TABLE_NAME)
 )
-PARTITIONED BY (
-    ingestion_year             INT,
-    ingestion_month            INT
-)
-STORED AS ORC
-""")
 
-
-
-# Register as temp view to perform standard Spark SQL insertion into Hive
-upsert_df.createOrReplaceTempView("silver_events_source")
-
-spark.sql("""
-    INSERT INTO TABLE silver.vessels
-    PARTITION (ingestion_year, ingestion_month)
-    SELECT
-        name,
-        type,
-        year_built,
-        gross_tonnage,
-        deadweight,
-        length_m,
-        beam_m,
-        detail_link,
-        departure_date,
-        last_port_country,
-        last_port_name,
-        arrival_date,
-        destination_port_country,
-        destination_port_name,
-        destination_port_lat,
-        destination_port_lon,
-        reported_status,
-        report_date,
-        data_source,
-        ingestion_timestamp,
-        ingestion_date,
-        ingestion_year,
-        ingestion_month
-    FROM silver_events_source
-""")
+print("\nUpsert completed successfully!")
 
 print("\nFinal Hive Count:")
-spark.sql("SELECT COUNT(*) FROM silver.vessels").show()
+spark.sql(f"SELECT COUNT(*) FROM {TABLE_NAME}").show()
+
+print("\nTable Partitions:")
+spark.sql(f"SHOW PARTITIONS {TABLE_NAME}").show(truncate=False)
 
 # Stop session
 spark.stop()
